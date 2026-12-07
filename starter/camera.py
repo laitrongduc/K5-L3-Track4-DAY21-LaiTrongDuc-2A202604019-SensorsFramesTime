@@ -12,8 +12,8 @@ def normalize(K, uv) -> np.ndarray:
     """Pixel (N, 2) → toạ độ chuẩn hoá (N, 2): x = (u - cx) / fx, y = (v - cy) / fy. (cho sẵn)"""
     uv = np.atleast_2d(np.asarray(uv, float))
     K = np.asarray(K, float)
-    x = (uv[:, 0] - K[1, 2]) / K[0, 0]
-    y = (uv[:, 1] - K[0, 2]) / K[1, 1]
+    x = (uv[:, 0] - K[0, 2]) / K[0, 0]
+    y = (uv[:, 1] - K[1, 2]) / K[1, 1]
     return np.column_stack([x, y])
 
 
@@ -24,7 +24,15 @@ def project(K, P_C):
     Điểm không hợp lệ (Z ≤ 0) có uv = NaN.
     Ví dụ (slide 19): K có f = 800, (cx, cy) = (640, 360); (1; 0,5; 10) → (720; 400).
     """
-    raise NotImplementedError("TODO CP2: project")
+    K = np.asarray(K, float)
+    P = np.atleast_2d(np.asarray(P_C, float))
+    Z = P[:, 2]
+    valid = Z > 0
+    uv = np.full((P.shape[0], 2), np.nan, dtype=float)
+    if np.any(valid):
+        uv[valid, 0] = K[0, 0] * (P[valid, 0] / Z[valid]) + K[0, 2]
+        uv[valid, 1] = K[1, 1] * (P[valid, 1] / Z[valid]) + K[1, 2]
+    return uv, valid
 
 
 def backproject(K, uv, Z) -> np.ndarray:
@@ -32,7 +40,9 @@ def backproject(K, uv, Z) -> np.ndarray:
 
     Ví dụ: (720; 400) với Z = 10 → (1; 0,5; 10).
     """
-    raise NotImplementedError("TODO CP2: backproject")
+    xy = normalize(K, uv)
+    z = np.broadcast_to(np.asarray(Z, float), (xy.shape[0],))
+    return np.column_stack([xy[:, 0] * z, xy[:, 1] * z, z])
 
 
 def ray(K, uv) -> np.ndarray:
@@ -40,7 +50,9 @@ def ray(K, uv) -> np.ndarray:
 
     Ví dụ: (720; 400) → hướng (0,1; 0,05; 1) chuẩn hoá. Mọi điểm 3D chiếu vào cùng một pixel đều nằm trên tia này.
     """
-    raise NotImplementedError("TODO CP2: ray")
+    xy = normalize(K, uv)
+    d = np.column_stack([xy, np.ones(xy.shape[0], dtype=float)])
+    return d / np.linalg.norm(d, axis=1, keepdims=True)
 
 
 def depth_from_ground(K, v, h) -> np.ndarray:
@@ -49,7 +61,10 @@ def depth_from_ground(K, v, h) -> np.ndarray:
     Z = fy·h / (v − cy). NaN khi v ≤ cy (điểm ở trên đường chân trời).
     Ví dụ: h = 0,6; v = 400 → 12 m; v = 440 → 6 m.
     """
-    raise NotImplementedError("TODO CP2: depth_from_ground")
+    K = np.asarray(K, float)
+    denom = np.asarray(v, float) - K[1, 2]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(denom > 0, K[1, 1] * float(h) / denom, np.nan)
 
 
 def reprojection_rmse(uv, uv_hat) -> float:
@@ -57,7 +72,11 @@ def reprojection_rmse(uv, uv_hat) -> float:
 
     Ví dụ: độ lệch 0,3; 0,4; 0,5 px → 0,41 px.
     """
-    raise NotImplementedError("TODO CP2: reprojection_rmse")
+    a = np.atleast_2d(np.asarray(uv, float))
+    b = np.atleast_2d(np.asarray(uv_hat, float))
+    sq = np.sum((a - b) ** 2, axis=1)
+    valid = np.isfinite(sq)
+    return float(np.sqrt(np.mean(sq[valid]))) if np.any(valid) else float("nan")
 
 
 # ---------------------------------------------------------------- cho sẵn
